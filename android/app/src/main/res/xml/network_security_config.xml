@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sample backend (port 8000) runs over plain HTTP on your machine and is
+     reached at localhost through `adb reverse`. Allow cleartext only for it;
+     everything else needs HTTPS. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

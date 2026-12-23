@@ -1,0 +1,21 @@
+name: cubeshop
+description: "CubeShop: a sample Flutter app for mobile monitoring with CubeAPM."
+publish_to: 'none'
+
+# The app version: `1.0.0` is the version name, `1` the build number.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
