@@ -1,3 +1,15 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        // The New Relic Gradle plugin. Keep its version the same as the New
+        // Relic Android agent that newrelic_mobile uses.
+        classpath("com.newrelic.agent.android:agent-gradle-plugin:7.8.6")
+    }
+}
+
 allprojects {
     repositories {
         google()

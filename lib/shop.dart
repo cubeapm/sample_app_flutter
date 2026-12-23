@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:newrelic_mobile/newrelic_mobile.dart';
 
 import 'api.dart';
 import 'log.dart';
@@ -28,10 +29,12 @@ class Shop extends ChangeNotifier {
     user = username;
     notifyListeners();
     log('signed in as $username');
+    NewrelicMobile.instance.setUserId(username);
   }
 
   void signOut() {
     log('signed out');
+    NewrelicMobile.instance.setUserId('');
     user = null;
     notifyListeners();
   }
@@ -40,6 +43,10 @@ class Shop extends ChangeNotifier {
     cart[product] = (cart[product] ?? 0) + 1;
     notifyListeners();
     log('added ${product.name} to cart');
+    NewrelicMobile.instance.recordBreadcrumb(
+      'addToCart',
+      eventAttributes: {'productId': product.id, 'productName': product.name},
+    );
   }
 
   void remove(Product product) {
@@ -58,12 +65,21 @@ class Shop extends ChangeNotifier {
     log('checkout started: ${cart.length} items, total $cartTotal');
     try {
       final order = await Api.checkout(cart);
+      NewrelicMobile.instance.recordCustomEvent(
+        'Purchase',
+        eventAttributes: {
+          'orderId': order.orderId,
+          'amount': order.amount,
+          'items': cart.values.fold(0, (sum, quantity) => sum + quantity),
+        },
+      );
       clearCart();
       log('order ${order.orderId} placed');
       return order;
-    } on ApiError catch (e) {
+    } on ApiError catch (e, stack) {
       final error = CheckoutError(e);
       log('$error', LogLevel.error);
+      NewrelicMobile.instance.recordError(error, stack, attributes: {'status': e.status, 'cartTotal': cartTotal});
       return null;
     }
   }

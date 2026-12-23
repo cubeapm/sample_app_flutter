@@ -1,13 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 
+import 'dart:io';
+
+import 'package:flutter/semantics.dart';
+import 'package:newrelic_mobile/config.dart';
+import 'package:newrelic_mobile/newrelic_mobile.dart';
+import 'package:newrelic_mobile/newrelic_navigation_observer.dart';
+
+import 'config.dart';
 import 'host.dart';
+import 'log.dart';
 import 'scenarios.dart';
 import 'screens/common.dart';
 import 'screens/scenarios_screen.dart';
 import 'screens/shop_screens.dart';
 
 void main() {
+  // Android and iOS builds report as separate apps, each with its own token.
+  final appToken = Platform.isIOS ? newRelicIosAppToken : newRelicAndroidAppToken;
+  if (appToken.isEmpty || newRelicCollectorAddress.isEmpty) {
+    _run();
+    return log('New Relic is not configured: see .env.example', LogLevel.warning);
+  }
+  final config = Config(
+    accessToken: appToken,
+    // Send everything (data and crash reports) to CubeAPM.
+    collectorAddress: newRelicCollectorAddress,
+    crashCollectorAddress: newRelicCollectorAddress,
+    // lib/log.dart sends the app's logs with their levels. With this on, the
+    // agent would also send every print() line as an info log.
+    printStatementAsEventsEnabled: false,
+  );
+  // Starts the agent, then the app in a zone that reports uncaught Dart errors.
+  NewrelicMobile.instance.start(config, _run);
+}
+
+void _run() {
   WidgetsFlutterBinding.ensureInitialized();
   // Keeps the test ids (see AGENTS.md) visible to UI automation tools.
   SemanticsBinding.instance.ensureSemantics();
@@ -22,6 +50,8 @@ class CubeShopApp extends StatelessWidget {
     title: 'CubeShop',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: const Color(0xFF4F46E5)),
+    // Records a breadcrumb for each route pushed or popped.
+    navigatorObservers: [NewRelicNavigationObserver()],
     home: const HomeScreen(),
   );
 }

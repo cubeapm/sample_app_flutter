@@ -3,6 +3,8 @@
 PKG := com.cubeapm.cubeshop.flutter
 # iOS simulator to use. List them with: xcrun simctl list devices available
 DEVICE ?= iPhone 17
+# The New Relic settings, read when the app is built (see .env.example).
+DEFINES := $(if $(wildcard .env),--dart-define-from-file=.env)
 
 .PHONY: help backend backend-stop deps run-android run-ios scenario-android scenario-ios anr background-android background-ios
 
@@ -20,12 +22,12 @@ deps: ## Install Dart dependencies
 
 run-android: ## Build a release build, install and launch it on the emulator or device
 	adb reverse tcp:8000 tcp:8000
-	flutter build apk --release
+	flutter build apk --release $(DEFINES)
 	adb install -r build/app/outputs/flutter-apk/app-release.apk
 	adb shell am start -n $(PKG)/.MainActivity
 
 run-ios: ## Build a debug build, install and launch it on the simulator
-	flutter build ios --simulator --debug
+	flutter build ios --simulator --debug $(DEFINES)
 	xcrun simctl boot "$(DEVICE)" 2>/dev/null || true
 	-open "$$(dirname "$$(xcrun --find xcodebuild)")/../../Applications/Simulator.app"
 	xcrun simctl install "$(DEVICE)" build/ios/iphonesimulator/Runner.app

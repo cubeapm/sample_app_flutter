@@ -4,6 +4,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+apply(plugin = "newrelic")
+
 android {
     namespace = "com.cubeapm.cubeshop.flutter"
     compileSdk = flutter.compileSdkVersion

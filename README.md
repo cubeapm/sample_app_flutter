@@ -1,3 +1,66 @@
+# New Relic Instrumentation
+
+This branch contains code for New Relic instrumentation: the [New Relic Flutter agent](https://docs.newrelic.com/docs/mobile-monitoring/new-relic-mobile-flutter/monitor-your-flutter-application/) (`newrelic_mobile`) in the app, and the [New Relic Node.js agent](https://docs.newrelic.com/docs/apm/agents/nodejs-agent/getting-started/introduction-new-relic-nodejs/) in the backend, both sending data to CubeAPM. The Flutter agent wraps the New Relic Android and iOS agents, so the app reports both Dart and native data.
+
+CubeAPM works with New Relic agents as described in [using CubeAPM with New Relic agents](https://docs.cubeapm.com/instrumentation#using-cubeapm-with-new-relic-agents).
+
+## Configuration
+
+1. In CubeAPM, open **Mobile > Settings > Apps** and click **Add App** twice: once for the Android build and once for the iOS build, as New Relic recommends. For each, enter a name (the service name the app's data is stored under, e.g. `CubeShop Android` and `CubeShop iOS`) and an environment, and paste a new CubeAPM license key. Each app needs a license key of its own.
+2. Copy [.env.example](.env.example) to `.env` and set:
+   - `NEW_RELIC_ANDROID_APP_TOKEN` and `NEW_RELIC_IOS_APP_TOKEN`: the license keys from step 1.
+   - `NEW_RELIC_COLLECTOR_ADDRESS`: the domain name of your CubeAPM server, e.g. `cubeapm.example.com`. The agent sends data to `https://<address>:443`.
+3. In [docker-compose.yml](docker-compose.yml), set `NEW_RELIC_HOST` to the same domain name, then run `make backend` again.
+4. Install the new dependency with `make deps`.
+5. Run `make run-android` or `make run-ios`.
+
+[lib/main.dart](lib/main.dart) starts the agent with the token for the platform it runs on. `.env` is read when the app is built (`--dart-define-from-file=.env`, which the `make` targets add), so after changing it, rebuild the app. With `flutter run`, pass the flag yourself: `flutter run --dart-define-from-file=.env`.
+
+On Android, the agent also needs its Gradle plugin, added in [android/build.gradle.kts](android/build.gradle.kts) and applied in [android/app/build.gradle.kts](android/app/build.gradle.kts). Keep the plugin's version the same as the Android agent that `newrelic_mobile` uses (see its [changelog](https://pub.dev/packages/newrelic_mobile/changelog)). On iOS, Flutter adds the agent through Swift Package Manager; there is nothing to set up.
+
+For testing, **ngrok** can be used to obtain `NEW_RELIC_COLLECTOR_ADDRESS` with HTTPS support. Run `ngrok http 3130` to create a tunnel and use the domain name provided by ngrok for both `NEW_RELIC_COLLECTOR_ADDRESS` and `NEW_RELIC_HOST`.
+
+## What gets sent
+
+| Data               | How                                                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Network requests   | Automatic: the agent instruments `dart:io`'s `HttpClient`, which the `http` and `dio` packages use too. Failed requests (`http-timeout`, `http-unreachable`) are sent too.                       |
+| Distributed traces | Automatic: the agent adds `traceparent` and `newrelic` headers to requests, so a checkout shows the app's request, the backend's `/checkout` and its call to `/payments/authorize` in one trace. |
+| Handled errors     | `NewrelicMobile.instance.recordError()` in [shop.dart](lib/shop.dart) (failed checkout) and [scenarios.dart](lib/scenarios.dart), with attributes of their own and the Dart stack trace.          |
+| Unhandled errors   | Automatic: `NewrelicMobile.instance.start()` runs the app in a zone that reports uncaught Dart errors (`unhandled-error` scenario). The app keeps running.                                       |
+| Crashes            | Automatic: the native agents report crashes in native code (`crash` scenario). The report is sent when the app is launched again.                                                                |
+| ANRs               | Automatic, Android only (`anr` scenario). The report is sent when the app is launched again.                                                                                                     |
+| Logs               | `NewrelicMobile.instance.log()` in [log.dart](lib/log.dart), the app's logger. `logAttributes()` sends a log with attributes of its own (`logs` scenario).                                       |
+| User id            | `NewrelicMobile.instance.setUserId()` on sign-in and sign-out. Changing the user starts a new session.                                                                                           |
+| Custom events      | `NewrelicMobile.instance.recordCustomEvent('Purchase', ...)` after a successful checkout.                                                                                                        |
+| Breadcrumbs        | `NewrelicMobile.instance.recordBreadcrumb('addToCart', ...)`. `NewRelicNavigationObserver` in [main.dart](lib/main.dart) also records one for each route pushed or popped.                       |
+| Sessions           | Automatic. A session ends when the app goes to the background.                                                                                                                                   |
+
+## Things to know
+
+- The agent sends data once a minute, and when the app goes to the background. Send the app to the background (`make background-android` or `make background-ios`) and wait about a minute before closing it; closing it earlier loses the requests not sent yet.
+- The agent can send every `print()` line as an info log (`printStatementAsEventsEnabled`, on by default). This app turns it off in [main.dart](lib/main.dart) and sends its logs from [log.dart](lib/log.dart) instead, so that each log keeps its level.
+- An uncaught Dart error is not a crash: it is reported as a handled exception, and the app keeps running. Only a crash in native code ends the app and shows under crashes.
+- Dart errors are named differently on the two platforms: Android reports the Dart error's type in the message, and iOS uses the whole message as the name.
+- The license keys are built into the app, as New Relic's application tokens are. Use license keys for this app only.
+
+## Troubleshooting
+
+If the app does not show up in CubeAPM, check the agent's logs:
+
+```shell
+# Android
+adb logcat -s newrelic
+# iOS simulator
+xcrun simctl spawn booted log stream --predicate 'eventMessage BEGINSWITH "NewRelic"'
+```
+
+For more detail, pass `logLevel: LogLevel.DEBUG` (from `package:newrelic_mobile/loglevel.dart`) to `Config()` in [lib/main.dart](lib/main.dart).
+
+For the backend, uncomment `NEW_RELIC_LOG=stdout` in [docker-compose.yml](docker-compose.yml) and run `docker compose logs backend`.
+
+---
+
 # Flutter Instrumentation
 
 This is a sample app to demonstrate how to instrument a Flutter app with **New Relic**, sending the data to [CubeAPM](https://cubeapm.com). The same code runs on Android and iOS. It is a small shop, CubeShop, that talks to a bundled backend, plus a Scenarios screen that triggers each case mobile monitoring should show: slow and failed requests, handled errors, crashes, logs, and more.

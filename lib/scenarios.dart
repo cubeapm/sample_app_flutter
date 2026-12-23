@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:newrelic_mobile/newrelic_mobile.dart';
 
 import 'api.dart';
 import 'host.dart';
@@ -65,13 +68,22 @@ Future<String> runScenario(String id) async {
       log('info log from the logs scenario', LogLevel.info);
       log('warning log from the logs scenario', LogLevel.warning);
       log('error log from the logs scenario', LogLevel.error);
-      return 'Wrote 4 logs';
+      // lib/log.dart sends the logs above. To add attributes of your own, use
+      // the agent's logAttributes. The level's key differs by platform.
+      NewrelicMobile.instance.logAttributes({
+        Platform.isAndroid ? 'level' : 'logLevel': 'INFO',
+        'message': 'log with attributes',
+        'scenario': 'logs',
+        'attempt': 1,
+      });
+      return 'Wrote 5 logs';
     case 'handled-exception':
       try {
         int.parse('not a number');
         return 'No error';
-      } on FormatException catch (e) {
+      } on FormatException catch (e, stack) {
         log('could not parse quantity: $e', LogLevel.warning);
+        NewrelicMobile.instance.recordError(e, stack, attributes: {'input': 'not a number'});
         return 'Caught ${e.runtimeType}';
       }
     case 'unhandled-error':

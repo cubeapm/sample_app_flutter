@@ -49,3 +49,6 @@ app.*.map.json
 
 # Backend
 backend/node_modules/
+
+# New Relic settings, see .env.example
+.env
